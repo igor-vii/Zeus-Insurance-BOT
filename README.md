@@ -75,7 +75,7 @@ Secretariat is not intended to become the holder of a client's private key or th
 
 ## External testing
 
-The Zeus system is also tested from outside its production boundary by **Argus Agent Test Lab**.
+The Zeus system is also tested from outside its production boundary by **Argus Agent Test Lab** ([argus-lab.tech](https://argus-lab.tech)) — an independent adversarial testing lab that breaks AI agents that move money and seals every verdict in a public, hash-chained registry anyone can verify in one command.
 
 Argus asks whether the system behaves correctly when payment, execution, delivery, network behavior, retries, or participant behavior diverge.
 
