@@ -173,6 +173,24 @@ transferWithAuthorization ON-CHAIN — against forks of BOTH base-sepolia
 (3 runs) and X Layer MAINNET (2 runs: real USDC 0x74b7F1…6d22, real domain
 "USD Coin"/"2", real authorizationState rail). Recipe: testnet/live-rig/.
 
+LIVE re-confirmation 2026-11-10 (REAL network, no fork, read-only,
+no keys): zeus-facilitator/scripts/xlayer-live-probe.mjs — 9/9 PASS.
+The script IS the evidence (reproduce in 5 seconds, writes JSON when
+given an output path): `cd zeus-facilitator && node
+scripts/xlayer-live-probe.mjs` (evidence copy in the local sandbox at
+testnet/live-rig/evidence/, gitignored by design).
+RPC+UA ok (block 75,526,383), chainId 196, DOMAIN_SEPARATOR re-derived
+bit-exact from the pinned domain (computed == on-chain 0xb1671065…3972),
+USDC identity USD Coin/USDC/6/"2", EIP-3009 selectors present in the
+IMPLEMENTATION (0x19556f…89b, 23,464 B behind the 1,550-B proxy),
+thirdweb fallback answers eth_chainId=0xc4 without a key. Economics
+refresh: gas 0.02 gwei, OKB $96.73 → worst-case settle $0.00023,
+1 OKB ≈ 416,000 settlements.
+PROBE LESSON (do not re-learn): USDC on X Layer is a 1,550-byte PROXY —
+EIP-3009 selectors live in the implementation bytecode, never in the
+proxy's; and FiatToken's DOMAIN_SEPARATOR hashes name/version INSIDE
+abi.encode (keccak of the strings), not as dynamic types.
+
 1. GENERATE THE GAS KEY OFFLINE (never on a shared machine, never in chat):
      openssl rand -hex 32            # -> ZEUS_FACILITATOR_GAS_PRIVATE_KEY
    Derive the address (viem/python) and record ONLY the address.
@@ -211,6 +229,43 @@ transferWithAuthorization ON-CHAIN — against forks of BOTH base-sepolia
 9. KEY HYGIENE: rotate ZEUS_FACILITATOR_API_KEY by redeploying both envs in
    the same change window; rotate the gas key by funding a NEW address and
    swapping the env (old key keeps no USDC, only residual OKB — sweep it).
+
+
+#### Free hosting alternatives to Railway (facilitator is STATELESS) — 2026-11
+
+The facilitator holds no state (no DB, no disk, no sessions): migrating
+hosts = same process + the same env vars, nothing else. Verified 2026-11:
+
+| Host | Free? | Card? | Catch for a payment service |
+|---|---|---|---|
+| Railway | trial $5 credits / 30 days, then $1/mo Free plan (1 project, 0.5 GB) or Hobby $5/mo | no | not free long-term; cheapest paid, zero surprises |
+| Render free web service | $0, 750 h/mo, 512 MB | no | sleeps after 15 min idle (~60 s wake) → REQUIRED: UptimeRobot free 5-min HTTP monitor on /health (keep-alive + downtime alert in one); ToS: not for production |
+| Oracle Cloud Always Free | $0 FOREVER (Ampere A1 halved 2026-06 → 2 OCPU / 12 GB) | yes (identity check) | self-managed VM (~30–60 min: docker/systemd, nginx + TLS or Cloudflare front) |
+| Fly.io | no free tier for new orgs; personal bills < $5/mo waived | yes | effectively free at our scale |
+| Koyeb | one free instance | yes + $29 pre-auth hold (2026-02) | dropped |
+| Hugging Face Spaces | Docker Spaces went PAID (2026); free sleeps after 48 h | — | dropped |
+
+Recommended paths:
+1. PROBE + FIRST SETTLEMENT NOW (no card): Railway trial ($5 credits,
+   30 days) — the runbook above, ~10 minutes. Enough for the D2 FACT gate.
+2. PERMANENT FREE, NO CARD: Render free web service + UptimeRobot 5-min
+   monitor on /health. Build: `pnpm install && pnpm --filter zeus-facilitator
+   run build`; Start: `node zeus-facilitator/dist/server.js`; env identical
+   (PORT is injected by the platform). Residual risk: a missed ping window →
+   the next payment request wakes the service (~60 s), the seller middleware
+   times out, the buyer retries. Acceptable for launch, not for scale.
+3. PERMANENT FREE, CARD OK (strongest): Oracle Always Free Ubuntu VM —
+   `docker run -d -p 3001:3001 --env-file zeus-facilitator.env
+   zeus-facilitator` behind nginx + TLS (or Cloudflare proxy). No sleep,
+   no cold start; 2 OCPU / 12 GB also hosts api-server + Postgres later.
+   Gas budget is dust (1 OKB ≈ 416k settlements), so hosting is the ONLY
+   recurring cost left — $0 on Oracle.
+
+If "база" meant the api-server PostgreSQL rather than the facilitator
+host: Neon free plan — $0, no card, 100 projects (100 CU-h + 1 GB each);
+Supabase free — 500 MB, no card, but PAUSES after 7 days of inactivity
+(bad fit for a payment backend without a pinger). Migration = swap
+DATABASE_URL only.
 
 
 #### Build and Deploy
@@ -329,4 +384,4 @@ For issues or questions:
 
 ---
 
-Last updated: 2026-10-25 (canonical frontend -> Vercel)
+Last updated: 2026-11-10 (D2 facilitator: Railway runbook + live X Layer probe 9/9 + free-hosting alternatives)
