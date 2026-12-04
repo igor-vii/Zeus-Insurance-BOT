@@ -35,6 +35,19 @@ export type ReconciliationOutcome = {
     status: "INCIDENT";
     reason: string;
 };
+interface TransferEvent {
+    from: string;
+    to: string;
+    value: bigint;
+    tokenContract: string;
+}
+declare function parseTransferLogs(logs: Array<{
+    address: string;
+    topics: string[];
+    data: string;
+    logIndex: number;
+}>, expectedFrom: string, expectedTo: string, expectedValue: bigint, expectedTokenContract: string): TransferEvent | null;
+export { parseTransferLogs };
 export declare class ReconciliationEngine {
     private readonly store;
     private readonly rpcChecker;

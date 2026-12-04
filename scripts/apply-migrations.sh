@@ -5,7 +5,7 @@
 #
 # Applies, in order:
 #   lib/db/drizzle/0000_init.sql
-#   lib/db/drizzle/migrations/0005..0010
+#   lib/db/drizzle/migrations/0005..0011
 #
 # 0004_partitioning.sql is intentionally NOT applied: it is optional
 # partitioning, and the audited baseline (R0-R6 verification) was built
@@ -35,6 +35,7 @@ FILES=(
   lib/db/drizzle/migrations/0008_c1_operation_semantics.sql
   lib/db/drizzle/migrations/0009_pre_intent_evidence.sql
   lib/db/drizzle/migrations/0010_payment_intent_extra_fields.sql
+  lib/db/drizzle/migrations/0011_quote_ledger.sql
 )
 
 for f in "${FILES[@]}"; do

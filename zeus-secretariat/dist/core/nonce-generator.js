@@ -6,6 +6,7 @@
  */
 import { NonceAlreadyUsedError } from './payment-errors.js';
 import { randomBytes } from 'crypto';
+import { keccak256, toBytes } from 'viem';
 export class CryptoNonceGenerator {
     /**
      * Generate a cryptographically secure nonce.
@@ -19,6 +20,25 @@ export class CryptoNonceGenerator {
         // Convert to hex and prefix with 0x
         return '0x' + bytes.toString('hex');
     }
+}
+/** Domain separation — never collide with foreign 32-byte values. */
+export const NONCE_DERIVATION_DOMAIN = "zeus.nonce.v1";
+/**
+ * Derive the EIP-3009 nonce as a pure function of the intent tuple.
+ * Canonical form: lowercase addresses, raw value string (as signed),
+ * "|"-joined — keccak256 over the UTF-8 bytes.
+ */
+export function deriveDeterministicNonce(input) {
+    const tuple = [
+        NONCE_DERIVATION_DOMAIN,
+        input.operationId,
+        String(input.authorizer || "").toLowerCase(),
+        String(input.payTo || "").toLowerCase(),
+        String(input.value || ""),
+        String(input.asset || "").toLowerCase(),
+        String(input.network || "").toLowerCase(),
+    ].join("|");
+    return keccak256(toBytes(tuple));
 }
 /**
  * In-memory nonce registry for testing.

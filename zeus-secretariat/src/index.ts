@@ -31,7 +31,10 @@ export {
 export {
   CryptoNonceGenerator,
   InMemoryNonceRegistry,
+  deriveDeterministicNonce,
+  NONCE_DERIVATION_DOMAIN,
 } from './core/nonce-generator.js';
+export type { DeterministicNonceInput } from './core/nonce-generator.js';
 
 // State machine
 export * from './core/state-machine.js';

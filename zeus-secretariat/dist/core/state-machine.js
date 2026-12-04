@@ -4,7 +4,15 @@
  * Core invariant: After payment is submitted, we CANNOT blindly retry.
  * We must first determine settlement status before any recovery action.
  */
-import { CryptoNonceGenerator } from './nonce-generator.js';
+// P1 (ecosystem research 2026-11-10): the nonce is now DETERMINISTIC — a pure
+// function of the intent tuple (see nonce-generator.ts). Re-derivable after a
+// crash or on another replica; the facilitator's on-chain authorizationState
+// check becomes the universal cross-instance dedup (the durable nonce
+// registry below stays as the in-flight/idempotency layer).
+import { deriveDeterministicNonce } from './nonce-generator.js';
+// P2 (ecosystem research 2026-11-10): price-drift control (x402#3866 family)
+// — pure decision logic lives in price-binding.ts (unit-tested).
+import { evaluatePriceBinding } from './price-binding.js';
 import { egressFetch } from './egress-guard.js';
 import { keccak256, toBytes } from 'viem';
 import { randomUUID } from 'node:crypto';
@@ -594,11 +602,78 @@ export class Secretariat {
             });
             return false;
         }
+        // ------------------------------------------------------------------
+        // P2 (ecosystem research 2026-11-10): price-drift control.
+        //
+        // maxPrice alone is only a CEILING — the x402#3866 x10-overcharge family
+        // shows a seller drifting the 402 amount BETWEEN operations, staying just
+        // under the ceiling. Decision logic (expectedPrice binding + quote-ledger
+        // drift detection, both fail closed) lives in price-binding.ts; this
+        // block only feeds it the ledger entry and persists its verdict + the
+        // refreshed ledger observation.
+        // ------------------------------------------------------------------
+        const policyStore = this.config.evidenceStore;
+        const quoteKey = `${String(operation.method ?? "").toUpperCase()} ${operation.target}`;
+        const ledgerSupported = typeof policyStore.getQuoteLedgerEntry === "function" &&
+            typeof policyStore.saveQuoteLedgerEntry === "function";
+        let ledgerEntry = null;
+        let ledgerError;
+        if (ledgerSupported) {
+            try {
+                ledgerEntry = await policyStore.getQuoteLedgerEntry(quoteKey);
+            }
+            catch (err) {
+                ledgerError = err instanceof Error ? err.message : String(err);
+            }
+        }
+        const verdict = evaluatePriceBinding({ policy, requirement, ledgerEntry, ledgerSupported });
+        if (!verdict.allowed) {
+            this.recordEvidence(operation, 'POLICY', 'POLICY_REJECTED', verdict.evidence);
+            return false;
+        }
+        if (ledgerEntry) {
+            this.recordEvidence(operation, 'POLICY', 'QUOTE_LEDGER_MATCH', {
+                quoteKey,
+                amount: String(requirement.amount).trim(),
+                previousSeenAt: ledgerEntry.seenAt,
+                boundBy: verdict.boundBy,
+            });
+        }
+        if (ledgerSupported) {
+            try {
+                await policyStore.saveQuoteLedgerEntry(quoteKey, {
+                    quoteKey,
+                    method: String(operation.method ?? "").toUpperCase(),
+                    target: operation.target,
+                    amount: String(requirement.amount).trim(),
+                    network: requirement.network,
+                    asset: requirement.asset,
+                    payTo: requirement.payee,
+                    seenAt: Date.now(),
+                    operationId: operation.operationId,
+                });
+            }
+            catch (err) {
+                // Ledger trouble must never FORGE an acceptance — record honestly.
+                // The payment decision still rests on maxPrice/expectedPrice.
+                this.recordEvidence(operation, 'POLICY', 'QUOTE_LEDGER_UNAVAILABLE', {
+                    quoteKey,
+                    error: err instanceof Error ? err.message : String(err),
+                });
+            }
+        }
+        if (ledgerError) {
+            this.recordEvidence(operation, 'POLICY', 'QUOTE_LEDGER_UNAVAILABLE', {
+                quoteKey,
+                error: ledgerError,
+            });
+        }
         this.recordEvidence(operation, 'POLICY', 'POLICY_VALIDATION_PASSED', {
             amount: requirement.amount,
             network: requirement.network,
             asset: requirement.asset,
             payee: requirement.payee,
+            priceBoundBy: verdict.boundBy,
         });
         return true;
     }
@@ -640,7 +715,14 @@ export class Secretariat {
         const context = {
             operationId: operation.operationId,
             requirement,
-            nonce: existingIntent?.nonce ?? new CryptoNonceGenerator().generate(),
+            nonce: existingIntent?.nonce ?? deriveDeterministicNonce({
+                operationId: operation.operationId,
+                authorizer: String(authorizer ?? ""),
+                payTo,
+                value: requirement.amount,
+                asset: requirement.asset,
+                network: requirement.network,
+            }),
         };
         // B8.2-B.1: the canonical DPI is created before asking the signer for a
         // signature. The pending payload is replaced atomically once signing
@@ -1664,7 +1746,18 @@ export class Secretariat {
             throw new Error('Invalid payment authorization: validBefore must be after validAfter');
         }
         // Generate exactly once in Stage A and persist it with the DPI.
-        const nonce = new CryptoNonceGenerator().generate();
+        // P1: DETERMINISTIC derivation (intent tuple) — a crash between Stage A
+        // and Stage B, or a second Secretariat instance receiving the same Stage B
+        // payload, re-derives the SAME nonce, so the facilitator's on-chain
+        // authorizationState check dedups the settlement without any shared store.
+        const nonce = deriveDeterministicNonce({
+            operationId: operation.operationId,
+            authorizer,
+            payTo: requirement.payee,
+            value: requirement.amount,
+            asset: requirement.asset,
+            network: requirement.network,
+        });
         const pendingPayload = JSON.stringify({
             status: 'PENDING_SIGNATURE',
             operationId: operation.operationId,

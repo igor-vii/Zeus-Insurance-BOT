@@ -14,6 +14,22 @@ export declare class CryptoNonceGenerator implements NonceGenerator {
      */
     generate(): string;
 }
+export interface DeterministicNonceInput {
+    readonly operationId: string;
+    readonly authorizer: string;
+    readonly payTo: string;
+    readonly value: string;
+    readonly asset: string;
+    readonly network: string;
+}
+/** Domain separation — never collide with foreign 32-byte values. */
+export declare const NONCE_DERIVATION_DOMAIN: "zeus.nonce.v1";
+/**
+ * Derive the EIP-3009 nonce as a pure function of the intent tuple.
+ * Canonical form: lowercase addresses, raw value string (as signed),
+ * "|"-joined — keccak256 over the UTF-8 bytes.
+ */
+export declare function deriveDeterministicNonce(input: DeterministicNonceInput): string;
 /**
  * In-memory nonce registry for testing.
  * NOT suitable for production - use persistent storage.

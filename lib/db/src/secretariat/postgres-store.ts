@@ -20,6 +20,7 @@ import type {
   DurableEvidenceStore, DurablePaymentIntent, SettlementState,
   EvidenceRecord, Operation, OperationStatus, NonceRecord, NonceStatus,
   ReconciliationObservation, SettledEvidenceBundle, NotSettledEvidenceBundle,
+  QuoteLedgerEntry,
 } from "zeus-secretariat";
 import { allowNewPayment, isTerminalSettlementState } from "zeus-secretariat";
 
@@ -317,6 +318,50 @@ export class PostgresEvidenceStore implements DurableEvidenceStore {
       .from(paymentIntentsTable).where(eq(paymentIntentsTable.operationId, operationId)).limit(1);
     if (rows.length === 0) return true;
     return allowNewPayment(rows[0].settlementState as SettlementState);
+  }
+
+  // P2 (ecosystem research 2026-11-10): quote ledger — last observed 402 quote
+  // per (METHOD, target) for cross-operation price-drift detection. Table
+  // created by migration 0011_quote_ledger.sql (scripts/apply-migrations.sh).
+  async getQuoteLedgerEntry(quoteKey: string): Promise<QuoteLedgerEntry | null> {
+    const result = await this.db.execute(sql`
+      SELECT quote_key, method, target, amount, network, asset, pay_to, seen_at, operation_id
+      FROM secretariat_quote_ledger
+      WHERE quote_key = ${quoteKey}
+      LIMIT 1
+    `);
+    const rows = (result as unknown as { rows?: Array<Record<string, unknown>> }).rows ?? [];
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      quoteKey: String(row["quote_key"]),
+      method: String(row["method"]),
+      target: String(row["target"]),
+      amount: String(row["amount"]),
+      network: String(row["network"]),
+      asset: String(row["asset"]),
+      payTo: String(row["pay_to"]),
+      seenAt: Number(row["seen_at"]),
+      operationId: String(row["operation_id"] ?? ""),
+    };
+  }
+
+  async saveQuoteLedgerEntry(quoteKey: string, entry: QuoteLedgerEntry): Promise<void> {
+    await this.db.execute(sql`
+      INSERT INTO secretariat_quote_ledger
+        (quote_key, method, target, amount, network, asset, pay_to, seen_at, operation_id)
+      VALUES
+        (${quoteKey}, ${entry.method}, ${entry.target}, ${entry.amount},
+         ${entry.network}, ${entry.asset}, ${entry.payTo}, ${entry.seenAt}, ${entry.operationId})
+      ON CONFLICT (quote_key) DO UPDATE SET
+        amount = EXCLUDED.amount,
+        network = EXCLUDED.network,
+        asset = EXCLUDED.asset,
+        pay_to = EXCLUDED.pay_to,
+        seen_at = EXCLUDED.seen_at,
+        operation_id = EXCLUDED.operation_id,
+        updated_at = now()
+    `);
   }
 
   // P0-3: Durable evidence in PostgreSQL

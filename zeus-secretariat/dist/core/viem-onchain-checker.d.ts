@@ -54,7 +54,7 @@ export declare class ViemOnChainChecker {
     /** section 6: Find AuthorizationUsed event to recover txHash */
     findAuthorizationUsed(tokenContract: `0x${string}`, authorizer: `0x${string}`, nonce: `0x${string}`, fromBlock: bigint, toBlock: bigint): Promise<AuthorizationUsedResult | null>;
     /** section 7 + 8: Get receipt and verify Transfer matching */
-    verifySettledProof(txHash: `0x${string}`, expectedFrom: `0x${string}`, expectedTo: `0x${string}`, expectedMinValue: bigint, expectedTokenContract: `0x${string}`): Promise<{
+    verifySettledProof(txHash: `0x${string}`, expectedFrom: `0x${string}`, expectedTo: `0x${string}`, expectedValue: bigint, expectedTokenContract: `0x${string}`): Promise<{
         receiptStatus: number;
         blockNumber: number;
         confirmations: number;

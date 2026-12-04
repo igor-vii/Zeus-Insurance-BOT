@@ -19,6 +19,13 @@ const paymentPolicySchema = z.object({
   maxPrice: z
     .string()
     .regex(/^\d+(\.\d{1,18})?$/, "maxPrice must be a non-negative decimal number string, e.g. \"10\" or \"1.25\""),
+  // P2 (ecosystem research 2026-11-10): exact expected price — binds the 402
+  // amount, not just the ceiling (x402#3866 drift family). Optional; when
+  // present, any mismatch rejects the operation (fail closed).
+  expectedPrice: z
+    .string()
+    .regex(/^\d+(\.\d{1,18})?$/, "expectedPrice must be a non-negative decimal number string, e.g. \"10\" or \"1.25\"")
+    .optional(),
   allowedNetworks: z.array(z.string()),
   allowedAssets: z.array(z.string()),
   allowedSellers: z.array(z.string()).optional(),

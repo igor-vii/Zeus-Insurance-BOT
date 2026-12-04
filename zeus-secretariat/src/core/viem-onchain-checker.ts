@@ -135,7 +135,10 @@ export class ViemOnChainChecker {
     txHash: `0x${string}`,
     expectedFrom: `0x${string}`,
     expectedTo: `0x${string}`,
-    expectedMinValue: bigint,
+    // P3 (ecosystem research 2026-11-10): EXACT value — transferWithAuthorization
+    // moves EXACTLY authorization.value; a `>=` window would let an unrelated
+    // bigger Transfer in a multi-payment tx "prove" this settlement.
+    expectedValue: bigint,
     expectedTokenContract: `0x${string}`,
   ): Promise<{
     receiptStatus: number;
@@ -191,7 +194,7 @@ export class ViemOnChainChecker {
           if (
             args.from.toLowerCase() === expectedFrom.toLowerCase() &&
             args.to.toLowerCase() === expectedTo.toLowerCase() &&
-            args.value >= expectedMinValue
+            args.value === expectedValue
           ) {
             transfer = {
               from: args.from,

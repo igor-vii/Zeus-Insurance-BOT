@@ -100,6 +100,16 @@ export interface PaymentPolicy {
      */
     maxPrice: string;
     /**
+     * P2 (ecosystem research 2026-11-10): the EXACT price the client accepted
+     * for this operation (e.g. from a quote / offer receipt the seller issued
+     * earlier). maxPrice is only a CEILING — the x402#3866 x10-overcharge family
+     * shows a seller drifting the 402 amount just under the ceiling between
+     * operations. When expectedPrice is present, validatePolicy requires an
+     * EXACT (unit-consistent) match with the discovered requirement.amount and
+     * rejects the operation on any drift (fail closed).
+     */
+    expectedPrice?: string;
+    /**
      * Allowed blockchain networks
      */
     allowedNetworks: string[];
@@ -153,6 +163,30 @@ export interface SellerCapabilities {
     idempotencyHeader?: string;
 }
 export type RecoveryCapability = 'NONE' | 'EXECUTION_IDEMPOTENT' | 'RESULT_RETRIEVAL' | 'SIGNED_RECEIPT';
+/**
+ * P2 (ecosystem research 2026-11-10): quote-ledger entry — the last observed
+ * 402 quote for a route, keyed by "METHOD target". The policy engine rejects a
+ * new operation whose discovered amount differs from the previous observation
+ * for the same route (cross-operation price-drift detection, x402#3866
+ * family). One row per key, updated in place; a price CHANGE therefore
+ * requires an explicit operator decision (new policy/expectedPrice), never a
+ * silent acceptance.
+ */
+export interface QuoteLedgerEntry {
+    /** "METHOD target" — the ledger key. */
+    readonly quoteKey: string;
+    readonly method: string;
+    readonly target: string;
+    /** Last observed requirement.amount (as served by the seller). */
+    readonly amount: string;
+    readonly network: string;
+    readonly asset: string;
+    readonly payTo: string;
+    /** Epoch ms of the last observation. */
+    readonly seenAt: number;
+    /** Operation that produced the last observation. */
+    readonly operationId: string;
+}
 export interface PaymentRequirement {
     /**
      * Required payment amount
@@ -524,6 +558,36 @@ export interface ReconciliationObservation {
 /**
  * §7 + §22: SETTLED evidence bundle — minimum proof for economic settlement.
  */
+/**
+ * P5 (ecosystem research 2026-11-10, holistis attempt-identity §5.5):
+ * explicit attempt identity for evidence bundles — the reconciliation attempt
+ * that produced the verdict, bound ONCE at ingress (attemptId is created in
+ * reconcile() and reused by every observation and the terminal bundle — the
+ * "all paths agree" property the holistis vectors pin).
+ */
+export interface ReconciliationAttemptRef {
+    readonly attemptId: string;
+    readonly strategy: "txHash" | "authorizationState";
+    readonly observedAt: number;
+}
+/**
+ * P5: explicit ACCEPTANCE record — what the engine accepted and why the
+ * acceptance is binding (exact value match per P3, AuthorizationUsed bound to
+ * the intent nonce, requirement fields carried from the durable intent).
+ */
+export interface SettlementAcceptance {
+    /** The exact amount the intent authorized. */
+    readonly expectedValue: string;
+    /** True — P3 guarantees Transfer.value === expectedValue (no >= window). */
+    readonly valueExactMatch: boolean;
+    /** True — the AuthorizationUsed log topics carry (authorizer, nonce). */
+    readonly authorizationUsedNonceBound: boolean;
+    readonly requirement: {
+        readonly payTo: string;
+        readonly asset: string;
+        readonly network: string;
+    };
+}
 export interface SettledEvidenceBundle {
     readonly authorizationUsed: {
         readonly transactionHash: string;
@@ -544,6 +608,10 @@ export interface SettledEvidenceBundle {
     readonly confirmations: number;
     readonly finalityReached: boolean;
     readonly rpcObservations: ReconciliationObservation[];
+    /** P5: the reconciliation attempt that produced this verdict (holistis §5.5). */
+    readonly attempt?: ReconciliationAttemptRef;
+    /** P5: explicit acceptance record (exact-value + nonce binding). */
+    readonly acceptance?: SettlementAcceptance;
 }
 /**
  * §11 + §23: NOT_SETTLED evidence bundle — strict positive proof.
@@ -565,6 +633,8 @@ export interface NotSettledEvidenceBundle {
     readonly scanComplete: boolean;
     readonly authorizationUsedScanResult: "NOT_FOUND" | "SCAN_COMPLETE_EMPTY";
     readonly authorizationUsedScan?: AuthorizationUsedScanSummary;
+    /** P5: the reconciliation attempt that produced this verdict (holistis §5.5). */
+    readonly attempt?: ReconciliationAttemptRef;
 }
 /**
  * F-002: Honest per-provider AuthorizationUsed scan observation.
@@ -692,6 +762,8 @@ export interface DurableEvidenceStore {
     markNonceSubmitted(nonce: string): Promise<void>;
     markNonceSettled(nonce: string): Promise<void>;
     createIntentWithNonce(intent: DurablePaymentIntent, payer: string): Promise<void>;
+    getQuoteLedgerEntry?(quoteKey: string): Promise<QuoteLedgerEntry | null>;
+    saveQuoteLedgerEntry?(quoteKey: string, entry: QuoteLedgerEntry): Promise<void>;
     compareAndSetState(intentId: string, expectedState: SettlementState, newState: SettlementState, extra?: Partial<DurablePaymentIntent>): Promise<boolean>;
     transitionToSubmitting(paymentIntentId: string): Promise<boolean>;
     recordSubmissionResult(paymentIntentId: string, newState: SettlementState, txHash?: string, facilitatorHttpStatus?: number, facilitatorResponseBody?: unknown): Promise<boolean>;

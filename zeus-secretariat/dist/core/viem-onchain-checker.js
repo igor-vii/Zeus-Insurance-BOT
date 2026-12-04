@@ -69,7 +69,11 @@ export class ViemOnChainChecker {
         };
     }
     /** section 7 + 8: Get receipt and verify Transfer matching */
-    async verifySettledProof(txHash, expectedFrom, expectedTo, expectedMinValue, expectedTokenContract) {
+    async verifySettledProof(txHash, expectedFrom, expectedTo, 
+    // P3 (ecosystem research 2026-11-10): EXACT value — transferWithAuthorization
+    // moves EXACTLY authorization.value; a `>=` window would let an unrelated
+    // bigger Transfer in a multi-payment tx "prove" this settlement.
+    expectedValue, expectedTokenContract) {
         await this.assertExpectedChain();
         const receipt = await this.client.getTransactionReceipt({ hash: txHash });
         if (!receipt)
@@ -115,7 +119,7 @@ export class ViemOnChainChecker {
                     const args = { from, to, value };
                     if (args.from.toLowerCase() === expectedFrom.toLowerCase() &&
                         args.to.toLowerCase() === expectedTo.toLowerCase() &&
-                        args.value >= expectedMinValue) {
+                        args.value === expectedValue) {
                         transfer = {
                             from: args.from,
                             to: args.to,

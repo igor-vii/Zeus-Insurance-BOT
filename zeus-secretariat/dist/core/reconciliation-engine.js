@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 // ---------------------------------------------------------------------------
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const AUTHORIZATION_USED_TOPIC = keccak256(toBytes("AuthorizationUsed(address,bytes32)"));
-function parseTransferLogs(logs, expectedFrom, expectedTo, expectedMinValue, expectedTokenContract) {
+function parseTransferLogs(logs, expectedFrom, expectedTo, expectedValue, expectedTokenContract) {
     for (const log of logs) {
         if (log.address.toLowerCase() !== expectedTokenContract.toLowerCase())
             continue;
@@ -35,17 +35,25 @@ function parseTransferLogs(logs, expectedFrom, expectedTo, expectedMinValue, exp
         const from = "0x" + log.topics[1].slice(26).toLowerCase();
         const to = "0x" + log.topics[2].slice(26).toLowerCase();
         const value = BigInt(log.data);
-        // §8: Transfer matching
+        // §8: Transfer matching.
+        // P3 (ecosystem research 2026-11-10): EXACT value match. The previous
+        // `value >= expectedMinValue` accepted ANY larger Transfer to the same
+        // (from, to) pair — in a multi-payment transaction (batched settlements,
+        // sweepers) that window lets an unrelated bigger transfer "prove" our
+        // settlement. transferWithAuthorization moves EXACTLY authorization.value,
+        // so the honest match is equality.
         if (from !== expectedFrom.toLowerCase())
             continue;
         if (to !== expectedTo.toLowerCase())
             continue;
-        if (value < expectedMinValue)
+        if (value !== expectedValue)
             continue;
         return { from, to, value, tokenContract: log.address.toLowerCase() };
     }
     return null;
 }
+// P3: exported for regression tests (exact-match semantics are money-critical).
+export { parseTransferLogs };
 function findAuthorizationUsedLog(logs, expectedTokenContract, expectedAuthorizer, expectedNonce) {
     const authorizerTopic = `0x${expectedAuthorizer.replace(/^0x/i, "").toLowerCase().padStart(64, "0")}`;
     const nonceTopic = `0x${expectedNonce.replace(/^0x/i, "").toLowerCase().padStart(64, "0")}`;
@@ -107,7 +115,7 @@ export class ReconciliationEngine {
         const attemptId = `recon-${Date.now()}-${randomUUID()}`;
         // §17: Strategy 1 — txHash known
         if (intent.txHash) {
-            return await this.reconcileByTxHash(intent, attemptId);
+            return await this.reconcileByTxHash(intent, attemptId, "txHash");
         }
         // §17: Strategy 2 — authorizationState + nonce
         return await this.reconcileByAuthorizationState(intent, attemptId);
@@ -122,7 +130,7 @@ export class ReconciliationEngine {
      * the authorization is dead on-chain, fall back to the §10/§11
      * authorizationState strategy which can reach a terminal verdict.
      */
-    async reconcileByTxHash(intent, attemptId) {
+    async reconcileByTxHash(intent, attemptId, strategy = "txHash") {
         const txResult = await this.rpcChecker.checkTransaction(intent.txHash);
         // Persist observations (§22)
         for (const obs of txResult.observations) {
@@ -206,6 +214,9 @@ export class ReconciliationEngine {
                     scanComplete: true,
                     authorizationUsedScanResult: "REVERTED_TX",
                     authorizationUsedScan: { outcome: "REVERTED_TX", observations: [] },
+                    // P5: attempt identity — same attemptId as every observation of
+                    // this reconciliation pass (holistis attempt-identity §5.5).
+                    attempt: { attemptId, strategy, observedAt: Date.now() },
                 },
             };
         }
@@ -224,7 +235,7 @@ export class ReconciliationEngine {
         if (!tx.logs) {
             return { status: "RECONCILING", reason: "§7: No logs available for Transfer verification", nextProbeMs: this.getNextProbeDelay(intent.probeCount ?? 0) };
         }
-        // §8: Transfer matching
+        // §8: Transfer matching (P3: exact value — see parseTransferLogs)
         const transfer = parseTransferLogs(tx.logs, intent.authorizer, intent.payTo, BigInt(intent.value), intent.asset);
         if (!transfer) {
             return { status: "UNRESOLVED_MANUAL", reason: "§7-8: No matching Transfer event found in successful transaction" };
@@ -276,6 +287,18 @@ export class ReconciliationEngine {
                 result: obs.result ? (obs.result.confirmed ? "SETTLED_FOUND" : "STILL_UNKNOWN") : "RPC_ERROR",
                 ...(obs.error !== undefined ? { error: obs.error } : {}),
             })),
+            // P5 (holistis attempt-identity §5.5): the attempt that produced the
+            // verdict — every observation above carries the SAME attemptId.
+            attempt: { attemptId, strategy, observedAt: Date.now() },
+            // P5: explicit acceptance record. valueExactMatch is guaranteed by the
+            // P3 exact Transfer match; the nonce binding is guaranteed by
+            // findAuthorizationUsedLog matching (authorizer, nonce) topics.
+            acceptance: {
+                expectedValue: intent.value,
+                valueExactMatch: true,
+                authorizationUsedNonceBound: true,
+                requirement: { payTo: intent.payTo, asset: intent.asset, network: intent.network },
+            },
         };
         // §21: Atomic terminal transition via CAS
         const casSuccess = await this.store.compareAndSetState(intent.paymentIntentId, intent.settlementState, "SETTLED");
@@ -343,7 +366,7 @@ export class ReconciliationEngine {
                 // → SETTLED". The engine previously stopped here and waited for the
                 // next probe; follow the recovered receipt immediately — txHash-first
                 // (§17) — so a single reconcile() call can reach a terminal verdict.
-                return await this.reconcileByTxHash({ ...intent, txHash: recovered.transactionHash }, attemptId);
+                return await this.reconcileByTxHash({ ...intent, txHash: recovered.transactionHash }, attemptId, "authorizationState");
             }
             return {
                 status: "RECONCILING",
@@ -376,7 +399,7 @@ export class ReconciliationEngine {
             // R7-B8: same-state CAS instead of the unconditional status write
             // (stale-intent rollback hazard).
             await this.store.compareAndSetState(intent.paymentIntentId, intent.settlementState, intent.settlementState, { txHash: scan.event.transactionHash });
-            return await this.reconcileByTxHash({ ...intent, txHash: scan.event.transactionHash }, attemptId);
+            return await this.reconcileByTxHash({ ...intent, txHash: scan.event.transactionHash }, attemptId, "authorizationState");
         }
         if (scan.outcome !== "SCAN_COMPLETE_EMPTY") {
             // §13 fail closed: an incomplete or disagreeing scan is not a proof of
@@ -427,6 +450,8 @@ export class ReconciliationEngine {
                 outcome: scan.outcome,
                 observations: scan.observations,
             },
+            // P5: attempt identity (holistis attempt-identity §5.5).
+            attempt: { attemptId, strategy: "authorizationState", observedAt: Date.now() },
         };
         // §21: Atomic terminal transition via CAS
         const casSuccess = await this.store.compareAndSetState(intent.paymentIntentId, intent.settlementState, "NOT_SETTLED");

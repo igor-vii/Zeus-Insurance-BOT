@@ -24,6 +24,7 @@ import type {
   SettledEvidenceBundle,
   NotSettledEvidenceBundle,
   ReconciliationObservation,
+  ReconciliationAttemptRef,
   RpcObservationForNotSettled,
   ReconciliationScheduleConfig,
   FinalityPolicy,
@@ -66,7 +67,7 @@ function parseTransferLogs(
   logs: Array<{ address: string; topics: string[]; data: string; logIndex: number }>,
   expectedFrom: string,
   expectedTo: string,
-  expectedMinValue: bigint,
+  expectedValue: bigint,
   expectedTokenContract: string,
 ): TransferEvent | null {
   for (const log of logs) {
@@ -77,15 +78,24 @@ function parseTransferLogs(
     const to = "0x" + log.topics[2].slice(26).toLowerCase();
     const value = BigInt(log.data);
 
-    // §8: Transfer matching
+    // §8: Transfer matching.
+    // P3 (ecosystem research 2026-11-10): EXACT value match. The previous
+    // `value >= expectedMinValue` accepted ANY larger Transfer to the same
+    // (from, to) pair — in a multi-payment transaction (batched settlements,
+    // sweepers) that window lets an unrelated bigger transfer "prove" our
+    // settlement. transferWithAuthorization moves EXACTLY authorization.value,
+    // so the honest match is equality.
     if (from !== expectedFrom.toLowerCase()) continue;
     if (to !== expectedTo.toLowerCase()) continue;
-    if (value < expectedMinValue) continue;
+    if (value !== expectedValue) continue;
 
     return { from, to, value, tokenContract: log.address.toLowerCase() };
   }
   return null;
 }
+
+// P3: exported for regression tests (exact-match semantics are money-critical).
+export { parseTransferLogs };
 
 function findAuthorizationUsedLog(
   logs: Array<{ address: string; topics: string[]; data: string; logIndex: number }>,
@@ -168,7 +178,7 @@ export class ReconciliationEngine {
 
     // §17: Strategy 1 — txHash known
     if (intent.txHash) {
-      return await this.reconcileByTxHash(intent, attemptId);
+      return await this.reconcileByTxHash(intent, attemptId, "txHash");
     }
 
     // §17: Strategy 2 — authorizationState + nonce
@@ -188,6 +198,7 @@ export class ReconciliationEngine {
   private async reconcileByTxHash(
     intent: DurablePaymentIntent,
     attemptId: string,
+    strategy: ReconciliationAttemptRef["strategy"] = "txHash",
   ): Promise<ReconciliationOutcome> {
     const txResult = await this.rpcChecker.checkTransaction(intent.txHash!);
 
@@ -282,6 +293,9 @@ export class ReconciliationEngine {
           scanComplete: true,
           authorizationUsedScanResult: "REVERTED_TX",
           authorizationUsedScan: { outcome: "REVERTED_TX", observations: [] },
+          // P5: attempt identity — same attemptId as every observation of
+          // this reconciliation pass (holistis attempt-identity §5.5).
+          attempt: { attemptId, strategy, observedAt: Date.now() },
         },
       } as any;
     }
@@ -304,7 +318,7 @@ export class ReconciliationEngine {
       return { status: "RECONCILING", reason: "§7: No logs available for Transfer verification", nextProbeMs: this.getNextProbeDelay(intent.probeCount ?? 0) };
     }
 
-    // §8: Transfer matching
+    // §8: Transfer matching (P3: exact value — see parseTransferLogs)
     const transfer = parseTransferLogs(
       tx.logs,
       intent.authorizer,
@@ -370,6 +384,18 @@ export class ReconciliationEngine {
         result: obs.result ? (obs.result.confirmed ? "SETTLED_FOUND" as const : "STILL_UNKNOWN" as const) : "RPC_ERROR" as const,
         ...(obs.error !== undefined ? { error: obs.error } : {}),
       })),
+      // P5 (holistis attempt-identity §5.5): the attempt that produced the
+      // verdict — every observation above carries the SAME attemptId.
+      attempt: { attemptId, strategy, observedAt: Date.now() },
+      // P5: explicit acceptance record. valueExactMatch is guaranteed by the
+      // P3 exact Transfer match; the nonce binding is guaranteed by
+      // findAuthorizationUsedLog matching (authorizer, nonce) topics.
+      acceptance: {
+        expectedValue: intent.value,
+        valueExactMatch: true,
+        authorizationUsedNonceBound: true,
+        requirement: { payTo: intent.payTo, asset: intent.asset, network: intent.network },
+      },
     };
 
     // §21: Atomic terminal transition via CAS
@@ -469,6 +495,7 @@ export class ReconciliationEngine {
         return await this.reconcileByTxHash(
           { ...intent, txHash: recovered.transactionHash },
           attemptId,
+          "authorizationState",
         );
       }
       return {
@@ -514,6 +541,7 @@ export class ReconciliationEngine {
       return await this.reconcileByTxHash(
         { ...intent, txHash: scan.event.transactionHash },
         attemptId,
+        "authorizationState",
       );
     }
 
@@ -567,6 +595,8 @@ export class ReconciliationEngine {
         outcome: scan.outcome,
         observations: scan.observations,
       },
+      // P5: attempt identity (holistis attempt-identity §5.5).
+      attempt: { attemptId, strategy: "authorizationState", observedAt: Date.now() },
     };
 
     // §21: Atomic terminal transition via CAS

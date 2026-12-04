@@ -9,7 +9,7 @@
 export * from './core/types.js';
 export { allowNewPayment } from './core/types.js';
 export { PaymentSigningError, NonceAlreadyUsedError, SignerBindingError, InvalidAuthorizationError, SignatureUnknownError, PolicyNotValidatedError, } from './core/payment-errors.js';
-export { CryptoNonceGenerator, InMemoryNonceRegistry, } from './core/nonce-generator.js';
+export { CryptoNonceGenerator, InMemoryNonceRegistry, deriveDeterministicNonce, NONCE_DERIVATION_DOMAIN, } from './core/nonce-generator.js';
 // State machine
 export * from './core/state-machine.js';
 export * from './core/eip3009-verifier.js';
