@@ -24,7 +24,8 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parsePaymentResponseHeader } from '../src/core/standard-x402-transport';
 
 interface AttemptIdentityVector {
@@ -40,7 +41,8 @@ interface AttemptIdentityVector {
   expected: { outcome: string };
 }
 
-const FIXTURE_PATH = resolve(__dirname, 'fixtures/holistis/attempt-identity-all-paths-agree.json');
+// ESM (jest extensionsToTreatAsEsm) has no __dirname — derive from import.meta.url.
+const FIXTURE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures/holistis/attempt-identity-all-paths-agree.json');
 
 describe('P6: holistis attempt-identity vector → Secretariat evidence model', () => {
   const vector = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as AttemptIdentityVector;
