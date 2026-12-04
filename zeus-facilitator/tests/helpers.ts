@@ -26,6 +26,10 @@ export function fakeRpc(overrides: Partial<ChainRpc> = {}): ChainRpc & { calls: 
       // default: authorizationState=false (0x00…0), balance=1e9 (1000 USDC)
       return "0x0000000000000000000000000000000000000000000000000000000000000000";
     },
+    async getCode() {
+      // default: EOA (empty code) — tests override for contract wallets (P4).
+      return "0x";
+    },
     async getTransactionCount() {
       return 7;
     },

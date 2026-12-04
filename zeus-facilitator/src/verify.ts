@@ -45,12 +45,21 @@ export type VerifyFailureReason =
   | "authorization_mismatch"
   | "authorization_window"
   | "invalid_signature"
+  | "payer_contract_wallet_unsupported"
   | "authorization_already_used"
   | "insufficient_payer_balance";
 
 export type VerifyOutcome =
   | { readonly ok: true; readonly payer: Address; readonly authorization: VerifiedAuthorization }
-  | { readonly ok: false; readonly reason: VerifyFailureReason; readonly detail: string };
+  | {
+      readonly ok: false;
+      readonly reason: VerifyFailureReason;
+      readonly detail: string;
+      /** P4: set when the ECDSA recovery missed authorization.from AND the
+       *  payer MIGHT be a contract wallet — verifyRequest refines the verdict
+       *  with eth_getCode into payer_contract_wallet_unsupported. */
+      readonly suspectedContractWallet?: { readonly from: Address };
+    };
 
 export interface VerifiedAuthorization {
   readonly from: Address;
@@ -61,7 +70,10 @@ export interface VerifiedAuthorization {
   readonly nonce: Hex;
 }
 
-function fail(reason: VerifyFailureReason, detail: string): VerifyOutcome {
+function fail(
+  reason: VerifyFailureReason,
+  detail: string,
+): { readonly ok: false; readonly reason: VerifyFailureReason; readonly detail: string } {
   return { ok: false, reason, detail };
 }
 
@@ -317,7 +329,13 @@ export async function verifyOffChain(
     return fail("invalid_signature", `recovery failed: ${err instanceof Error ? err.message : "unknown"}`);
   }
   if (recovered.toLowerCase() !== auth.from.toLowerCase()) {
-    return fail("invalid_signature", `recovered ${recovered} != authorization.from ${auth.from}`);
+    return {
+      ...fail("invalid_signature", `recovered ${recovered} != authorization.from ${auth.from}`),
+      // P4: the signature is valid for SOME key but not authorization.from —
+      // the payer may be a contract wallet (ERC-1271/Safe). Let the caller
+      // refine with eth_getCode into a precise, honest verdict.
+      suspectedContractWallet: { from: auth.from },
+    };
   }
 
   return {
@@ -365,7 +383,28 @@ export async function verifyRequest(
   options: { nowMs?: number; checkPayerBalance: boolean },
 ): Promise<VerifyOutcome> {
   const offChain = await verifyOffChain(request, network, options.nowMs ?? Date.now());
-  if (!offChain.ok) return offChain;
+  if (!offChain.ok) {
+    // P4 (ecosystem research 2026-11-10): a signature that recovers to a
+    // DIFFERENT key is either a wrong key OR a contract wallet (ERC-1271 /
+    // Safe). FiatToken transferWithAuthorization settles via on-chain ECDSA
+    // recovery ONLY — a contract-wallet payer would pass verify here but
+    // ALWAYS revert at settle. Refine the verdict with eth_getCode so the
+    // failure is precise and the /supported disclosure matches enforcement.
+    if (offChain.suspectedContractWallet) {
+      try {
+        const code = await rpc.getCode(offChain.suspectedContractWallet.from);
+        if (code && code !== "0x") {
+          return fail(
+            "payer_contract_wallet_unsupported",
+            `authorization.from ${offChain.suspectedContractWallet.from} carries contract code — settlement goes through FiatToken transferWithAuthorization, which recovers ECDSA (EOA) signers on-chain only; ERC-1271/Safe-style wallet signatures cannot be settled. Pay from an EOA (EIP-7702-delegated EOAs signing with their own EOA key remain fine).`,
+          );
+        }
+      } catch {
+        // Diagnostic probe failed — keep the original cryptographic verdict.
+      }
+    }
+    return offChain;
+  }
   const { authorization } = offChain;
 
   try {

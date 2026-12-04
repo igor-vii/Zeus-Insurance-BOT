@@ -252,6 +252,9 @@ export function createViemRpc(
       if (!result.data) throw new Error("eth_call returned no data");
       return result.data;
     },
+    async getCode(address) {
+      return (await publicClient.getCode({ address })) ?? "0x";
+    },
     async getTransactionCount(address) {
       return publicClient.getTransactionCount({ address, blockTag: "pending" });
     },

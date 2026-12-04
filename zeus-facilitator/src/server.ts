@@ -180,6 +180,13 @@ export class ZeusFacilitator {
             ],
             extensions: [],
             signers: {},
+            // P4 (ecosystem research 2026-11-10): honest payer-account
+            // disclosure. Settlement goes through FiatToken
+            // transferWithAuthorization — on-chain ECDSA recovery ONLY — so
+            // contract wallets (ERC-1271/Safe) are rejected at /verify with
+            // `payer_contract_wallet_unsupported`. EIP-7702 delegated EOAs
+            // are fine: they still sign with their own EOA key.
+            payerAccountTypes: ["eoa", "eoa-eip7702-delegated"],
           });
         }
         if (req.method === "POST" && url === "/verify") return await this.handleVerify(req, res);
