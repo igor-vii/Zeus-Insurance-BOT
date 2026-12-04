@@ -15,11 +15,42 @@ export interface X402Accept {
 }
 
 export interface X402Challenge {
+  /** Protocol version DECLARED by the seller's 402 (v2 wire carries 2). */
+  x402Version?: number;
   accepts: X402Accept[];
   metadata?: Record<string, unknown>;
 }
 
 export class X402Parser {
+  /**
+   * The only challenge version this client speaks. A challenge that DECLARES
+   * a different version is refused pre-money (fail-closed — the same policy
+   * the payload verifier applies to x402Version mismatches, B-BS-05).
+   * Challenges without a declared version keep legacy tolerance (the
+   * key=value X-Payment-Required form never carried one).
+   */
+  static readonly SUPPORTED_VERSION = 2;
+
+  /**
+   * Version guard (Argus live-engine finding, 2026-12-04 — battery x402-core
+   * bs-06 FAIL: the pipeline PAID a challenge declaring version 0 because the
+   * parser dropped x402Version on the floor). A declared version != 2 yields
+   * an empty accepts list → the discovery layer rejects pre-money exactly as
+   * it does for a challenge without usable accepts.
+   */
+  private static versionGuard(challenge: X402Challenge): X402Accept[] {
+    const declared = (challenge as { x402Version?: unknown }).x402Version;
+    if (declared !== undefined && Number(declared) !== X402Parser.SUPPORTED_VERSION) {
+      console.warn(
+        `x402 challenge declares version ${String(declared)} — client speaks ${X402Parser.SUPPORTED_VERSION}; refusing pre-money`,
+      );
+      return [];
+    }
+    if (Array.isArray(challenge.accepts)) {
+      return challenge.accepts.filter((a) => a.scheme && a.network && a.amount && a.payTo);
+    }
+    return [];
+  }
   /**
    * Parse payment requirements from a 402 Response.
    * Handles both Base64 headers and JSON bodies safely.
@@ -38,9 +69,13 @@ export class X402Parser {
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         const jsonStr = new TextDecoder('utf-8').decode(bytes);
         const challenge: X402Challenge = JSON.parse(jsonStr);
-        if (challenge.accepts && challenge.accepts.length > 0) {
-          return challenge.accepts;
+        const accepts = X402Parser.versionGuard(challenge);
+        if (accepts.length > 0) {
+          return accepts;
         }
+        // An empty list after the version guard falls through to the body
+        // parse below, which returns [] as well — the discovery layer then
+        // rejects the operation pre-money (no usable accepts).
       } catch (e) {
         console.warn('Failed to parse PAYMENT-REQUIRED header', e);
       }
@@ -104,14 +139,7 @@ export class X402Parser {
    */
   static parseFromJSON(body: unknown): X402Accept[] {
     if (!body || typeof body !== 'object') return [];
-    
-    const challenge = body as X402Challenge;
-    if (Array.isArray(challenge.accepts)) {
-      return challenge.accepts.filter(a => 
-        a.scheme && a.network && a.amount && a.payTo
-      );
-    }
-    
-    return [];
+
+    return X402Parser.versionGuard(body as X402Challenge);
   }
 }

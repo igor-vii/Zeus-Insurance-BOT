@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import type { Server } from "node:http";
 import { createSecretariatComposition, type SecretariatComposition } from "./secretariat-composition.js";
 import { createRequestsRouter } from "../routes/requests.js";
+import x402Router from "../routes/x402.js";
 import { logger } from "./logger.js";
 
 /**
@@ -66,6 +67,15 @@ export function createSecretariatApp(options: SecretariatAppOptions = {}): Stand
   );
   app.get(["/health", "/healthz"], (_req, res) => res.json({ status: "ok" }));
   app.use("/v1", createRequestsRouter(composition.secretariat, composition.paymentVerifier));
+  // P6 (Argus live-engine integration, 2026-12-04): the x402 discovery
+  // surface — GET /api/x402/offer (salted offer-receipt issuance),
+  // /offer-verify (third-party commitment verification) and /info — belongs
+  // to the money-path boundary. Until now it was mounted only in the full
+  // api-server app.ts; the standalone Secretariat (the surface the e2e matrix
+  // and the Argus batteries drive) served nothing at /api/x402/*, so a buyer
+  // could not pin policy.expectedPrice from the standalone deployment.
+  // OfferLedger is an in-process bounded map — no extra deps, no DB coupling.
+  app.use("/api/x402", x402Router);
 
   let httpServer: Server | null = null;
   let workerStarted = false;

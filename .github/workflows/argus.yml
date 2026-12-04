@@ -1,0 +1,115 @@
+name: argus-live-engine
+
+# Live-engine gate: the SEALED Argus engine bundle (published by
+# igor-vii/argus-bundles, Ed25519-sealed, verified before execution) runs its
+# x402-core battery against the real Secretariat:
+#   seller battery — 9 BC sessions, Argus plays the bad client
+#                    (igor-vii/argus-action, console-registered, 1 credit/commit,
+#                    idempotent replays are free);
+#   client battery — 6 S-BS scenarios, Argus plays the bad seller against the
+#                    real /v1 request pipeline (same sealed bundle, executed
+#                    directly: the action's idempotency key is per-battery, so a
+#                    second console registration for the same commit would
+#                    replay instead of registering the second role).
+#
+# Requires the ARGUS_API_KEY repository secret (Console → Settings → API keys —
+# the REST key, NOT the argmcp_… MCP connector key). Without it the seller step
+# concludes action_required (bundle fetch 401); the client step still runs.
+# Billing is one debit per (commit, battery) — restarts never double-charge.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+concurrency:
+  group: argus-live-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  argus:
+    name: Argus live engine (x402-core, both roles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: zeus
+          POSTGRES_DB: zeus
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U zeus"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://zeus@127.0.0.1:5432/zeus
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm 9.15.9 (audited version)
+        run: npm install -g pnpm@9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build libraries and Secretariat bundle
+        run: |
+          pnpm -r --filter "@workspace/db" --filter "zeus-secretariat" run build
+          pnpm --filter api-server build:secretariat
+
+      - name: Apply canonical migrations
+        run: bash scripts/apply-migrations.sh
+
+      # ---- 1. sealed bundle: fetch + local seal verification ----------------
+      # argus-bundles is untrusted transport; integrity comes from the Ed25519
+      # seal verified against the keys PINNED IN THE ACTION repo (never from a
+      # SUT-repo file). The seller step re-verifies inside the action itself.
+      - name: Fetch sealed engine bundle + pinned action keys
+        run: |
+          mkdir -p /tmp/argus-bundle
+          curl -fsSL -o /tmp/argus-bundle/engine.bundle.tar.gz \
+            https://raw.githubusercontent.com/igor-vii/argus-bundles/main/bundles/x402-core/engine.bundle.tar.gz
+          curl -fsSL -o /tmp/argus-bundle/manifest.json \
+            https://raw.githubusercontent.com/igor-vii/argus-bundles/main/bundles/x402-core/manifest.json
+          curl -fsSL -o /tmp/argus-bundle/bundle-keys.json \
+            https://raw.githubusercontent.com/igor-vii/argus-action/main/keys/bundle-keys.json
+
+      # ---- 2. seller battery through the official CI gate -------------------
+      - name: Argus battery — seller role (bad client probes the Secretariat)
+        id: argus-seller
+        uses: igor-vii/argus-action@v2
+        with:
+          console-url: https://console.argus-lab.tech
+          console-api-key: ${{ secrets.ARGUS_API_KEY }}
+          sut-contract-path: api-server/e2e/argus-live/argus.sut.json
+          public-run: true
+
+      # ---- 3. client battery: same sealed engine, executed directly ---------
+      - name: Argus battery — client role (Secretariat pipeline vs bad seller)
+        run: |
+          node api-server/e2e/argus-live/run-live-engine.mjs \
+            --contract api-server/e2e/argus-live/argus.sut.client.json \
+            --label client \
+            --bundle-dir /tmp/argus-bundle \
+            --keys /tmp/argus-bundle/bundle-keys.json \
+            --workspace /tmp/argus-run
+
+      - name: Upload client-battery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: argus-client-battery-evidence
+          path: /tmp/argus-run/client-*/argus-result.json
+          if-no-files-found: ignore

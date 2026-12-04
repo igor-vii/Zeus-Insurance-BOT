@@ -1,0 +1,14 @@
+{
+  "schema": "argus.sut.v0",
+  "role": "client",
+  "start": "bash api-server/e2e/argus-live/start-sut.sh client",
+  "ready": { "url": "http://127.0.0.1:5071/health", "timeout_ms": 45000 },
+  "env": {
+    "PORT": "5071",
+    "RAIL_PORT": "9977",
+    "SELLER_URL": "http://127.0.0.1:5090",
+    "FACILITATOR_URL": "http://127.0.0.1:5062",
+    "SECRETARIAT_URL": "http://127.0.0.1:8080"
+  },
+  "battery": "x402-core"
+}
