@@ -97,7 +97,11 @@ jobs:
           public-run: true
 
       # ---- 3. client battery: same sealed engine, executed directly ---------
+      # if: always() — the seller step concludes action_required without the
+      # ARGUS_API_KEY secret (bundle fetch 401), but the client battery does
+      # not depend on console credentials and must still measure the SUT.
       - name: Argus battery — client role (Secretariat pipeline vs bad seller)
+        if: always()
         run: |
           node api-server/e2e/argus-live/run-live-engine.mjs \
             --contract api-server/e2e/argus-live/argus.sut.client.json \
