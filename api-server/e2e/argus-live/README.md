@@ -86,10 +86,11 @@ Bundle/keys/workspace paths default to the lab checkouts; override with
    the same commit would replay instead of registering the second role), the
    `argus-result.json` lands as a workflow artifact.
 
-Needs the `ARGUS_API_KEY` repository secret — the console **REST** key
-(Console → Settings → API keys), **not** the `argmcp_…` MCP connector key.
-Without it the seller step concludes `action_required` (bundle fetch 401); the
-client step still runs.
+Needs the `ARGUS_API_KEY` repository secret — the console **REST** api-key
+(dashboard → **Billing** → **CI api-key** → **Issue api-key**; the REST API
+rejects the `argmcp_…` MCP connector key with `401 invalid_api_key`). Without
+it the seller step concludes `action_required` (bundle fetch 401); the client
+step still runs.
 
 ## Repo fixes these batteries surfaced (2026-12-04)
 

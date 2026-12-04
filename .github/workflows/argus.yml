@@ -12,10 +12,12 @@ name: argus-live-engine
 #                    second console registration for the same commit would
 #                    replay instead of registering the second role).
 #
-# Requires the ARGUS_API_KEY repository secret (Console → Settings → API keys —
-# the REST key, NOT the argmcp_… MCP connector key). Without it the seller step
-# concludes action_required (bundle fetch 401); the client step still runs.
-# Billing is one debit per (commit, battery) — restarts never double-charge.
+# Requires the ARGUS_API_KEY repository secret — the console REST api-key
+# (dashboard → Billing → CI api-key → Issue api-key), NOT the argmcp_… MCP
+# connector key (the REST API rejects it: 401 invalid_api_key). Without the
+# secret the seller step concludes action_required (bundle fetch 401); the
+# client step still runs. Billing is one debit per (commit, battery) —
+# restarts never double-charge.
 
 on:
   push:
@@ -105,10 +107,11 @@ jobs:
           public-run: true
 
       # 2b. WITHOUT the key: the SAME sealed bundle, executed directly. The
-      # console currently ships no key-issuance surface (no Settings → API keys
-      # UI, no /api/v1/keys route — verified 2026-12-04), so until a REST key
-      # exists this keeps the live-engine gate green with full local evidence;
-      # only the console registration/billing is deferred.
+      # console's key-issuance UI is the dashboard Billing → "CI api-key" card
+      # (GET/POST /api/account/api-key — endpoint live, verified 2026-12-05),
+      # but until the issued key lands in the ARGUS_API_KEY secret this keeps
+      # the live-engine gate green with full local evidence; only the console
+      # registration/billing is deferred.
       - name: Argus battery — seller role, keyless (sealed bundle direct)
         if: env.ARGUS_API_KEY == ''
         run: |
