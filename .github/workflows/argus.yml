@@ -51,6 +51,10 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://zeus@127.0.0.1:5432/zeus
+      # Secrets cannot appear in `if:` directly; this job-level mapping lets the
+      # seller steps switch between the registered action path and the keyless
+      # direct path based on whether the REST key exists.
+      ARGUS_API_KEY: ${{ secrets.ARGUS_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -86,9 +90,13 @@ jobs:
           curl -fsSL -o /tmp/argus-bundle/bundle-keys.json \
             https://raw.githubusercontent.com/igor-vii/argus-action/main/keys/bundle-keys.json
 
-      # ---- 2. seller battery through the official CI gate -------------------
-      - name: Argus battery — seller role (bad client probes the Secretariat)
+      # ---- 2. seller battery -----------------------------------------------
+      # 2a. WITH the REST key: the official CI gate — bundle fetched from the
+      # console, run registered, idempotent debit (1 credit/commit), check-run
+      # billboard.
+      - name: Argus battery — seller role, registered (argus-action)
         id: argus-seller
+        if: env.ARGUS_API_KEY != ''
         uses: igor-vii/argus-action@v2
         with:
           console-url: https://console.argus-lab.tech
@@ -96,10 +104,25 @@ jobs:
           sut-contract-path: api-server/e2e/argus-live/argus.sut.json
           public-run: true
 
+      # 2b. WITHOUT the key: the SAME sealed bundle, executed directly. The
+      # console currently ships no key-issuance surface (no Settings → API keys
+      # UI, no /api/v1/keys route — verified 2026-12-04), so until a REST key
+      # exists this keeps the live-engine gate green with full local evidence;
+      # only the console registration/billing is deferred.
+      - name: Argus battery — seller role, keyless (sealed bundle direct)
+        if: env.ARGUS_API_KEY == ''
+        run: |
+          node api-server/e2e/argus-live/run-live-engine.mjs \
+            --contract api-server/e2e/argus-live/argus.sut.json \
+            --label seller \
+            --bundle-dir /tmp/argus-bundle \
+            --keys /tmp/argus-bundle/bundle-keys.json \
+            --workspace /tmp/argus-run
+
       # ---- 3. client battery: same sealed engine, executed directly ---------
-      # if: always() — the seller step concludes action_required without the
-      # ARGUS_API_KEY secret (bundle fetch 401), but the client battery does
-      # not depend on console credentials and must still measure the SUT.
+      # The client battery never depends on console credentials (its console
+      # registration would replay the seller run's idempotency key anyway —
+      # one credit per (commit, battery)).
       - name: Argus battery — client role (Secretariat pipeline vs bad seller)
         if: always()
         run: |
@@ -109,6 +132,14 @@ jobs:
             --bundle-dir /tmp/argus-bundle \
             --keys /tmp/argus-bundle/bundle-keys.json \
             --workspace /tmp/argus-run
+
+      - name: Upload seller-battery evidence (keyless path)
+        if: always() && env.ARGUS_API_KEY == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: argus-seller-battery-evidence
+          path: /tmp/argus-run/seller-*/argus-result.json
+          if-no-files-found: ignore
 
       - name: Upload client-battery evidence
         if: always()
