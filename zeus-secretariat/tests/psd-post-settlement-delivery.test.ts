@@ -1,9 +1,16 @@
 /**
- * PSD — Post-Settlement Delivery conformance family (SAFE #48).
+ * Secretariat internal regression suite for the SAFE #48 post-settlement
+ * behavior. This suite exercises the Secretariat implementation using its
+ * own PostSettlementEngine, in-memory stores and mock seller adapter.
  *
- * Scenario IDs and classification live in docs/scenario-registry.json
- * (policy: docs/SCENARIO_CLASSIFICATION.md). This suite executes the seven
- * PSD scenarios against the real PostSettlementEngine:
+ * It is NOT the Argus black-box PSD battery. Argus owns the independent PSD
+ * scenario definitions/evaluators in Argus-Agent-Test-Lab-product. This
+ * Secretariat suite is retained as a local regression guard only.
+ *
+ * The local fixture in tests/fixtures/psd-scenario-cards.json provides
+ * traceability labels; it is not the canonical Argus scenario registry.
+ *
+ * This suite executes seven implementation-level cases:
  *
  *   PSD-00  BASELINE_DELIVERY            settled -> execution -> delivered
  *   PSD-01  SETTLED_RESPONSE_LOST        effect attempted, response lost, no new payment
