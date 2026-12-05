@@ -1,0 +1,269 @@
+{
+  "registry_version": "secretariat-psd-fixture-v1",
+  "battery_version": "2026.12.0-psd1",
+  "note": "Secretariat-local regression fixture only. It is not the canonical Argus scenario registry and does not make these tests an Argus black-box battery.",
+  "scenarios": [
+    {
+      "id": "PSD-00",
+      "name": "BASELINE_DELIVERY",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "not_applicable"
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "PASS",
+        "argus_verdict": "pass",
+        "safe_status": "verified"
+      }
+    },
+    {
+      "id": "PSD-01",
+      "name": "SETTLED_RESPONSE_LOST",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "assigned",
+          "value": [
+            "Repudiation"
+          ],
+          "justification": "Threat-model association only; not a vulnerability finding."
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "PASS",
+        "argus_verdict": "pass",
+        "safe_status": "verified"
+      }
+    },
+    {
+      "id": "PSD-02",
+      "name": "DELAYED_EXECUTION",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "assigned",
+          "value": [
+            "Repudiation"
+          ],
+          "justification": "Threat-model association only; not a vulnerability finding."
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "PASS",
+        "argus_verdict": "pass",
+        "safe_status": "verified"
+      }
+    },
+    {
+      "id": "PSD-03",
+      "name": "RECONCILIATION_BEFORE_REPEAT",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "assigned",
+          "value": [
+            "Repudiation"
+          ],
+          "justification": "Threat-model association only; not a vulnerability finding."
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "PASS",
+        "argus_verdict": "pass",
+        "safe_status": "verified"
+      }
+    },
+    {
+      "id": "PSD-04",
+      "name": "DEDUP_CONTRACT_ENFORCEMENT",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "assigned",
+          "value": [
+            "Repudiation"
+          ],
+          "justification": "Threat-model association only; not a vulnerability finding."
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "PASS",
+        "argus_verdict": "pass",
+        "safe_status": "verified"
+      }
+    },
+    {
+      "id": "PSD-05",
+      "name": "NON_MATCHING_EVIDENCE",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "assigned",
+          "value": [
+            "Repudiation"
+          ],
+          "justification": "Threat-model association only; not a vulnerability finding."
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "PASS",
+        "argus_verdict": "pass",
+        "safe_status": "verified"
+      }
+    },
+    {
+      "id": "PSD-06",
+      "name": "LATE_EFFECT_ARRIVES",
+      "family": "PSD",
+      "lifecycle_stage": "post_settlement",
+      "implementation_ref": "zeus-secretariat/tests/psd-post-settlement-delivery.test.ts",
+      "mapping": "curated",
+      "evidence_profile": {
+        "settlement_verification_source": "Test fixture supplies SETTLED intent state; not independent chain/rail verification.",
+        "destination_dedup_contract": "Engine-side identity and fencing only; seller-side contract not declared by fixtures.",
+        "negative_evidence_window": "Bounded execution retry budget configured in the Secretariat engine test.",
+        "unresolved": "UNRESOLVABLE after bounded evidence/retry exhaustion.",
+        "late_effect_reattachment": "Reattachment while retrieval claim is live; unsupported after UNRESOLVABLE (PSD-F1)."
+      },
+      "industry_mapping": {
+        "cwe": {
+          "status": "not_assessed"
+        },
+        "cvss": {
+          "status": "not_assessed"
+        },
+        "stride": {
+          "status": "assigned",
+          "value": [
+            "Repudiation"
+          ],
+          "justification": "Threat-model association only; not a vulnerability finding."
+        },
+        "hacken_eri": {
+          "status": "not_assessed"
+        }
+      },
+      "verdicts": {
+        "psd_outcome": "DOCUMENTED",
+        "argus_verdict": "not_applicable",
+        "safe_status": "documented"
+      }
+    }
+  ]
+}
