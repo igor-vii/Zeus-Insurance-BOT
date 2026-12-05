@@ -262,7 +262,10 @@
       "verdicts": {
         "psd_outcome": "DOCUMENTED",
         "argus_verdict": "not_applicable",
-        "safe_status": "documented"
+        "safe_status": "documented",
+        "findings": [
+          "PSD-F1"
+        ]
       }
     }
   ]
