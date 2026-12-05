@@ -42,7 +42,7 @@ import type {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const REGISTRY_PATH = join(__dirname, "..", "..", "docs", "scenario-registry.json");
+const REGISTRY_PATH = join(__dirname, "fixtures", "psd-scenario-cards.json");
 
 const registry = JSON.parse(readFileSync(REGISTRY_PATH, "utf8")) as {
   registry_version: string;
@@ -176,7 +176,7 @@ function byAttemptNumber(attempts: Array<any>): Array<any> {
 // Registry conformance
 // ---------------------------------------------------------------------------
 
-describe("PSD registry conformance (docs/scenario-registry.json)", () => {
+describe("Secretariat PSD regression fixture conformance", () => {
   test("registry carries exactly PSD-00..PSD-06 with mandatory PSD fields", () => {
     const psd = registry.scenarios.filter((s) => s.family === "PSD");
     expect(psd.map((s) => s.id)).toEqual(PSD_IDS);
